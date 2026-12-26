@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中国铁路旅行规划地图 · 高德底图 + 全国客运站直达网</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261226" />
+</head>
+<body>
+  <!-- Full-viewport Map Container -->
+  <div id="map"></div>
+  <!-- Unified High-DPI Interactive Canvas Overlay (works on both Amap Tiles & Amap JS API 2.0) -->
+  <canvas id="rail-canvas"></canvas>
+
+  <!-- Hover Tooltip -->
+  <div id="map-tooltip" class="map-tooltip hidden"></div>
+
+  <!-- Top-Left Floating Command Panel -->
+  <aside id="left-panel" class="floating-panel left-panel">
+    <div class="panel-header">
+      <div class="brand-row">
+        <div class="brand-title-wrap">
+          <span class="brand-badge">RAIL ATLAS</span>
+          <h1 class="brand-title">铁路旅行规划地图</h1>
+        </div>
+        <div class="header-actions">
+          <button id="btn-amap-config" class="icon-pill-btn" title="配置高德地图 JS API 2.0 Key">
+            <span class="dot-status" id="engine-status-dot"></span>
+            <span id="engine-status-text">高德纯净底图</span>
+          </button>
+          <button id="btn-toggle-left" class="icon-btn" title="收起/展开左侧面板">‹</button>
+        </div>
+      </div>
+
+      <!-- Universal Search Box -->
+      <div class="search-box-wrap">
+        <span class="search-icon">⌕</span>
+        <input
+          id="global-search"
+          type="text"
+          autocomplete="off"
+          placeholder="搜车站、铁路线或景点（如：黄龙九寨）"
+        />
+        <button id="btn-clear-search" class="clear-btn hidden" title="清空">×</button>
+        <div id="search-results" class="search-dropdown hidden"></div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="layers">图层控制</button>
+        <button class="tab-btn" data-tab="scenic">景点落脚站</button>
+        <button class="tab-btn" data-tab="openjaw">进出站对比</button>
+        <button class="tab-btn" data-tab="lines">铁路线路</button>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <!-- TAB 1: Layers & Station Filter -->
+      <section class="tab-pane active" id="tab-layers">
+        <div class="section-block">
+          <div class="section-label">
+            <span>客运车站类型</span>
+            <span id="visible-station-count" class="muted-count">3,285 站</span>
+          </div>
+          <div class="station-toggle-grid">
+            <label class="station-chip active" data-type="0">
+              <input type="checkbox" id="chk-hsr" checked />
+              <span class="swatch swatch-hsr"></span>
+              <span class="chip-text">
+                <strong>高铁站</strong>
+                <small id="cnt-hsr">1,304</small>
+              </span>
+            </label>
+            <label class="station-chip active" data-type="1">
+              <input type="checkbox" id="chk-conv" checked />
+              <span class="swatch swatch-conv"></span>
+              <span class="chip-text">
+                <strong>普速站</strong>
+                <small id="cnt-conv">1,472</small>
+              </span>
+            </label>
+            <label class="station-chip active" data-type="2">
+              <input type="checkbox" id="chk-mixed" checked />
+              <span class="swatch swatch-mixed"></span>
+              <span class="chip-text">
+                <strong>混合站</strong>
+                <small id="cnt-mixed">509</small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-label">
+            <span>铁路线路图层</span>
+            <span class="muted-count">自由切换</span>
+          </div>
+          <div class="toggle-list">
+            <label class="switch-row">
+              <span class="switch-left">
+                <span class="line-sample line-hsr"></span>
+                <span>高铁 / 城际线路</span>
+              </span>
+              <input type="checkbox" id="chk-line-hsr" checked />
+            </label>
+            <label class="switch-row">
+              <span class="switch-left">
+                <span class="line-sample line-conv"></span>
+                <span>普速铁路线路</span>
+              </span>
+              <input type="checkbox" id="chk-line-conv" checked />
+            </label>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-label">
+            <span>自然与行政标注（已隐藏商业地点）</span>
+          </div>
+          <div class="pill-toggle-grid">
+            <label class="pill-toggle active">
+              <input type="checkbox" id="chk-lbl-cities" checked />
+              <span>城市 / 区县</span>
+            </label>
+            <label class="pill-toggle active">
+              <input type="checkbox" id="chk-lbl-mountains" checked />
+              <span>山川名山</span>
+            </label>
+            <label class="pill-toggle active">
+              <input type="checkbox" id="chk-lbl-waters" checked />
+              <span>河流湖泊</span>
+            </label>
+            <label class="pill-toggle active">
+              <input type="checkbox" id="chk-lbl-scenics" checked />
+              <span>热门景区</span>
+            </label>
+            <label class="pill-toggle active">
+              <input type="checkbox" id="chk-lbl-stations" checked />
+              <span>车站名称</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-label">
+            <span>高德底图样式</span>
+          </div>
+          <div class="basemap-grid" id="basemap-switcher">
+            <button class="basemap-btn active" data-style="clean">
+              <strong>纯净无商业</strong>
+              <small>隐藏商业POI</small>
+            </button>
+            <button class="basemap-btn" data-style="amap_std">
+              <strong>高德标准</strong>
+              <small>完整区县地名</small>
+            </button>
+            <button class="basemap-btn" data-style="amap_sat">
+              <strong>卫星山川</strong>
+              <small>看地形地貌</small>
+            </button>
+            <button class="basemap-btn" data-style="dark">
+              <strong>暗夜线网</strong>
+              <small>高亮直达航线</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="tip-card">
+          <strong>使用提示</strong>
+          <ul>
+            <li><b>左键点击任意车站</b>：展开全国直达目的地网络与班次耗时。</li>
+            <li><b>右键地图任意位置</b>：探测该点周边的落脚火车站。</li>
+            <li><b>进出站对比</b>：选两座车站，找出同时直达两地的出发城市，规划不走回头路行程。</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- TAB 2: Scenic Nearby Station Finder -->
+      <section class="tab-pane" id="tab-scenic">
+        <div class="probe-toolbar">
+          <button id="btn-pick-point" class="primary-btn">
+            <span>◎</span> 在地图上点选任意位置找车站
+          </button>
+          <button id="btn-clear-probe" class="ghost-btn hidden">清除探测圈</button>
+        </div>
+
+        <div class="radius-control">
+          <div class="section-label">
+            <span>周边搜索半径</span>
+            <strong id="probe-radius-val">80 km</strong>
+          </div>
+          <input type="range" id="probe-radius-slider" min="20" max="250" step="10" value="80" />
+        </div>
+
+        <!-- Active Probe Results -->
+        <div id="probe-results-box" class="probe-results hidden">
+          <div class="probe-header">
+            <div>
+              <strong id="probe-title">已探测位置</strong>
+              <p id="probe-subtitle" class="probe-tip"></p>
+            </div>
+            <span id="probe-count-badge" class="count-pill">0 站</span>
+          </div>
+          <div id="probe-station-list" class="compact-list"></div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-label">
+            <span>热门景区快捷定位</span>
+            <span class="muted-count">48 个目的地</span>
+          </div>
+          <input id="scenic-filter" class="mini-input" type="text" placeholder="筛选景区，如：九寨沟、张家界、黄山、汕尾..." />
+          <div id="scenic-list" class="scenic-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Open-Jaw (进出站对比) -->
+      <section class="tab-pane" id="tab-openjaw">
+        <p class="tab-intro">
+          研究<strong>「从哪进、从哪出」</strong>不走回头路：选定入程站与返程站，立刻找出全国哪些城市可以<strong>同时直达</strong>这两座车站。
+        </p>
+
+        <div class="compare-slots">
+          <div class="compare-slot slot-a">
+            <div class="slot-tag">A · 进站（去程落脚）</div>
+            <div class="slot-val-row">
+              <span id="slot-a-name" class="slot-empty">未选择（在地图点选或搜站）</span>
+              <button id="btn-clear-a" class="mini-x hidden">×</button>
+            </div>
+          </div>
+          <div class="compare-slot slot-b">
+            <div class="slot-tag">B · 出站（返程离开）</div>
+            <div class="slot-val-row">
+              <span id="slot-b-name" class="slot-empty">未选择（在地图点选或搜站）</span>
+              <button id="btn-clear-b" class="mini-x hidden">×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="preset-openjaw">
+          <div class="section-label"><span>经典不走回头路组合示例</span></div>
+          <div class="preset-chips">
+            <button class="preset-chip" data-a="张家界西" data-b="凤凰古城">湘西：张家界西 ↔ 凤凰古城</button>
+            <button class="preset-chip" data-a="大理" data-b="香格里拉">滇西北：大理 ↔ 香格里拉</button>
+            <button class="preset-chip" data-a="黄龙九寨" data-b="广元">川北：黄龙九寨 ↔ 广元</button>
+            <button class="preset-chip" data-a="黄山北" data-b="婺源">皖赣：黄山北 ↔ 婺源</button>
+            <button class="preset-chip" data-a="汕尾" data-b="潮汕">粤东：汕尾 ↔ 潮汕</button>
+            <button class="preset-chip" data-a="敦煌" data-b="张掖西">河西：敦煌 ↔ 张掖西</button>
+          </div>
+        </div>
+
+        <div id="openjaw-result-area" class="openjaw-results">
+          <div class="empty-hint">请选择 A、B 两座车站，或点击上方经典路线查看共同直达城市。</div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Railway Lines Browser -->
+      <section class="tab-pane" id="tab-lines">
+        <div class="section-block">
+          <input id="line-search-input" class="mini-input" type="text" placeholder="搜索铁路线，如：京沪、川青、青藏、杭深、兰新..." />
+          <div class="line-filter-pills">
+            <button class="mini-pill active" data-lfilter="all">全部</button>
+            <button class="mini-pill" data-lfilter="0">高铁/城际</button>
+            <button class="mini-pill" data-lfilter="1">普速铁路</button>
+            <button id="btn-clear-line" class="mini-pill danger hidden">取消高亮</button>
+          </div>
+        </div>
+        <div id="line-detail-box" class="line-detail-box hidden"></div>
+        <div id="line-browser-list" class="line-browser-list"></div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Collapsed Left Panel Reopen Button -->
+  <button id="btn-reopen-left" class="floating-reopen hidden" title="展开控制面板">☰ 图层与规划</button>
+
+  <!-- Right Drawer: Selected Station Direct Destinations -->
+  <aside id="right-drawer" class="floating-panel right-drawer hidden">
+    <div class="drawer-header">
+      <div class="drawer-top-row">
+        <div class="drawer-title-group">
+          <button id="btn-station-back" class="icon-btn hidden" title="返回上一查看车站">←</button>
+          <span id="drawer-type-dot" class="swatch swatch-hsr lg"></span>
+          <div>
+            <h2 id="drawer-station-name">车站名称</h2>
+            <div id="drawer-station-meta" class="drawer-meta">省份 · 电报码</div>
+          </div>
+        </div>
+        <button id="btn-close-drawer" class="icon-btn" title="关闭直达视图">×</button>
+      </div>
+
+      <div id="drawer-lines-tags" class="drawer-lines-tags"></div>
+
+      <div class="drawer-stats-row">
+        <div class="stat-box">
+          <strong id="stat-direct-count">0</strong>
+          <span>直达车站</span>
+        </div>
+        <div class="stat-box">
+          <strong id="stat-hsr-trains" class="text-hsr">0</strong>
+          <span>高铁/动车</span>
+        </div>
+        <div class="stat-box">
+          <strong id="stat-conv-trains" class="text-conv">0</strong>
+          <span>普速车次</span>
+        </div>
+      </div>
+
+      <div class="drawer-action-row">
+        <button id="btn-set-slot-a" class="action-chip">设为进站 A</button>
+        <button id="btn-set-slot-b" class="action-chip">设为出站 B</button>
+        <button id="btn-probe-around-station" class="action-chip">看周边车站</button>
+      </div>
+
+      <!-- Direct Destination Filters -->
+      <div class="dest-filters">
+        <input id="dest-search" class="mini-input" type="text" placeholder="筛选直达目的地站名或省份..." />
+        <div class="filter-row">
+          <div class="seg-group" id="dest-mode-filter">
+            <button class="seg-btn active" data-mode="all">全部</button>
+            <button class="seg-btn" data-mode="hsr">高铁动车</button>
+            <button class="seg-btn" data-mode="conv">普速</button>
+          </div>
+          <select id="dest-time-filter" class="mini-select" title="按耗时筛选">
+            <option value="0">不限耗时</option>
+            <option value="60">1小时内</option>
+            <option value="120">2小时内</option>
+            <option value="240">4小时内</option>
+            <option value="480">8小时内</option>
+          </select>
+          <select id="dest-sort" class="mini-select" title="排序方式">
+            <option value="freq">班次最多</option>
+            <option value="fast">耗时最短</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer-list-header">
+      <span id="dest-filtered-summary">直达目的地列表</span>
+      <span class="hint-small">悬停高亮航线 · 点击切换</span>
+    </div>
+    <div id="dest-list" class="dest-list"></div>
+  </aside>
+
+  <!-- Bottom Floating Legend & Status Bar -->
+  <div class="bottom-legend">
+    <span class="legend-item"><i class="swatch swatch-hsr"></i>高铁站</span>
+    <span class="legend-item"><i class="swatch swatch-conv"></i>普速站</span>
+    <span class="legend-item"><i class="swatch swatch-mixed"></i>高铁/普速混合</span>
+    <span class="legend-sep">|</span>
+    <span class="legend-item" id="zoom-indicator">缩放 Z5</span>
+    <span class="legend-item muted" id="data-updated-tag">数据 2026-12-23</span>
+  </div>
+
+  <!-- Map Quick Controls (Bottom Right) -->
+  <div class="map-fab-group">
+    <button id="btn-zoom-in" class="fab-btn" title="放大">+</button>
+    <button id="btn-zoom-out" class="fab-btn" title="缩小">−</button>
+    <button id="btn-reset-view" class="fab-btn" title="回到全国全景">⌖</button>
+  </div>
+
+  <!-- Picking Mode Banner -->
+  <div id="pick-mode-banner" class="pick-banner hidden">
+    <span>◎ 请在地图上点击你想研究的景点或山区位置，自动探测周边火车站</span>
+    <button id="btn-cancel-pick" class="banner-btn">取消</button>
+  </div>
+
+  <!-- Amap JS API 2.0 Config Modal -->
+  <div id="amap-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>高德地图 API 引擎配置</h3>
+        <button id="btn-close-modal" class="icon-btn">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          当前默认使用<strong>高德地图纯净无商业底图（免 Key 即开即用）</strong>，已自动隐藏商业 POI 并叠加城市/区县/山川/河流标注。
+          如你有自己的<strong>高德地图 Web 端 JS API 2.0 Key</strong>，填写下方配置即可一键切换至原生 <code>AMap.Map</code> 矢量引擎：
+        </p>
+
+        <div class="form-group">
+          <label for="input-amap-key">高德 Web 端 Key (JS API 2.0)</label>
+          <input id="input-amap-key" type="text" placeholder="例如：a1b2c3d4e5f6..." />
+        </div>
+
+        <div class="form-group">
+          <label for="input-amap-secret">安全密钥 securityJsCode</label>
+          <input id="input-amap-secret" type="text" placeholder="高德控制台生成的安全密钥" />
+        </div>
+
+        <div class="form-group">
+          <label for="input-amap-style">地图样式 mapStyle（可选）</label>
+          <select id="select-amap-style">
+            <option value="amap://styles/whitesmoke">远山黛 whitesmoKe（浅色简洁，隐藏商业点）</option>
+            <option value="amap://styles/fresh">草色青 fresh（自然山水清晰）</option>
+            <option value="amap://styles/light">月光银 light（高对比路线规划）</option>
+            <option value="amap://styles/grey">雅士灰 grey（低饱和底图）</option>
+            <option value="amap://styles/darkblue">极夜蓝 darkblue（暗色模式）</option>
+            <option value="custom">自定义高德样式 ID（mapstyle.amap.com）</option>
+          </select>
+          <input id="input-amap-custom-style" class="hidden" style="margin-top:6px;" type="text" placeholder="amap://styles/你的自定义样式ID" />
+        </div>
+
+        <div class="modal-note">
+          原生高德模式会自动设置 <code>features: ['bg', 'road']</code> 以彻底屏蔽商业 POI 与建筑物，同时保留山川水系与道路骨架，并由本站叠加清晰的省市/区县/山川/河流与铁路站线图层。配置仅保存在浏览器本地 <code>localStorage</code>。
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-use-default-engine" class="ghost-btn">切回免 Key 纯净底图</button>
+        <button id="btn-save-amap-config" class="primary-btn">保存并启用高德 JS API 2.0</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts: Leaflet + Nationwide Railway Data + App -->
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="./data/stations.js?v=20261226"></script>
+  <script src="./data/lines.js?v=20261226"></script>
+  <script src="./data/directs.js?v=20261226"></script>
+  <script src="./data/geo_labels.js?v=20261226"></script>
+  <script src="./app.js?v=20261226"></script>
+</body>
+</html>
